@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>⚡ Intermediate Guide — EfficientNet → TFLite (150k images)</title>
+<style>
+  :root {
+    --amber: #F59E0B;
+    --amber-bg: #1C1500;
+    --amber-border: #92400E;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0B1120;
+    color: #E2E8F0;
+    font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    padding: 24px 16px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+
+  /* Header */
+  header { text-align: center; margin-bottom: 32px; }
+  header .icon { font-size: 40px; margin-bottom: 8px; }
+  header h1 { margin: 0; font-size: 24px; font-weight: 800; color: #F1F5F9; }
+  header p { margin: 8px 0 0; color: #64748B; font-size: 14px; }
+  .badge {
+    display: inline-block; margin-top: 14px; padding: 6px 16px;
+    border-radius: 20px; font-size: 13px; font-weight: 700;
+    background: rgba(245,158,11,0.12); color: var(--amber);
+    border: 1px solid rgba(245,158,11,0.3);
+  }
+
+  /* Generic card */
+  .card {
+    background: #111827; border: 1px solid #1E293B;
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 18px;
+  }
+  .card h2 {
+    margin: 0 0 6px; font-size: 17px; color: #F1F5F9;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card .sub { color: #64748B; font-size: 13px; margin: 0 0 14px; }
+
+  /* File tree */
+  .tree {
+    background: #020617; border-radius: 10px; padding: 18px 20px;
+    font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px;
+    color: #A5F3FC; overflow-x: auto; line-height: 1.9;
+  }
+  .tree .dir { color: #60A5FA; font-weight: 700; }
+  .tree .new { color: var(--amber); font-weight: 700; }
+  .tree .comment { color: #475569; }
+  .tag-new {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    background: rgba(245,158,11,0.18); color: var(--amber);
+    padding: 1px 7px; border-radius: 10px; margin-left: 6px;
+    font-family: 'Inter', sans-serif;
+  }
+
+  /* File explanation rows */
+  .file-row {
+    display: flex; gap: 14px; padding: 14px 0;
+    border-bottom: 1px solid #1E293B;
+  }
+  .file-row:last-child { border-bottom: none; }
+  .file-row .fname {
+    flex-shrink: 0; width: 200px; font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 13px; color: var(--amber); font-weight: 600; padding-top: 2px;
+  }
+  .file-row .fdesc { color: #CBD5E1; font-size: 13.5px; }
+  .file-row .fdesc strong { color: #F1F5F9; }
+  @media (max-width: 640px) {
+    .file-row { flex-direction: column; gap: 4px; }
+    .file-row .fname { width: auto; }
+  }
+
+  /* Feature accordion */
+  .feature {
+    background: #111827; border: 1px solid #1E293B;
+    border-radius: 10px; margin-bottom: 10px; overflow: hidden;
+    transition: border 0.2s;
+  }
+  .feature.open { border-color: var(--amber-border); }
+  .feature-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 16px; cursor: pointer; user-select: none;
+  }
+  .feature-head .lvl {
+    flex-shrink: 0; font-size: 11px; font-weight: 700;
+    background: rgba(245,158,11,0.18); color: var(--amber);
+    padding: 2px 9px; border-radius: 12px;
+  }
+  .feature-head .title { flex: 1; font-weight: 600; font-size: 14px; color: #F1F5F9; }
+  .feature-head .chev { color: #475569; font-size: 14px; }
+  .feature-body { padding: 0 16px 16px; display: none; }
+  .feature.open .feature-body { display: block; }
+  .why {
+    padding: 11px 14px; background: rgba(245,158,11,0.07);
+    border-left: 3px solid var(--amber); border-radius: 0 8px 8px 0;
+    margin-bottom: 12px;
+  }
+  .why .lbl { font-size: 11px; color: var(--amber); font-weight: 700; margin-bottom: 4px; }
+  .why p { margin: 0; color: #CBD5E1; font-size: 13px; }
+  pre {
+    margin: 0; padding: 13px 15px; background: #020617;
+    border-radius: 8px; font-size: 12px; color: #A5F3FC;
+    overflow-x: auto; line-height: 1.6; max-height: 360px; overflow-y: auto;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+  }
+
+  /* Category heading */
+  .cat-head {
+    font-size: 15px; font-weight: 700; color: #94A3B8;
+    margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid #1E293B;
+  }
+
+  /* Steps / order list */
+  .step { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid #1E293B; }
+  .step:last-child { border-bottom: none; }
+  .step .num { color: var(--amber); font-weight: 700; font-size: 12px; width: 28px; flex-shrink: 0; }
+  .step .stxt { font-size: 13px; }
+  .step .stxt b { color: #F1F5F9; }
+  .step .stxt span { color: #64748B; }
+
+  .note {
+    background: rgba(96,165,250,0.08); border: 1px solid rgba(96,165,250,0.25);
+    border-radius: 10px; padding: 14px 18px; font-size: 13.5px; color: #BFDBFE;
+    margin-bottom: 18px;
+  }
+  .note b { color: #DBEAFE; }
+  footer { text-align: center; color: #475569; font-size: 12px; margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="icon">⚡</div>
+    <h1>Intermediate Guide: EfficientNet → TFLite</h1>
+    <p>TensorFlow project structure for training an image classifier on 150,000 images and shipping it to mobile</p>
+    <div class="badge">⚡ Intermediate Level · for a 150k image dataset</div>
+  </header>
+
+  <!-- WHAT YOU'RE BUILDING -->
+  <div class="card">
+    <h2>🎯 What you are building (in plain words)</h2>
+    <p class="sub">Read this first if you are new to machine learning.</p>
+    <p style="color:#CBD5E1; font-size:14px; margin:0 0 10px;">
+      You have <b style="color:#F1F5F9;">150,000 images</b> sorted into folders (one folder per category).
+      You will teach a smart, pre-trained model called <b style="color:#F1F5F9;">EfficientNetB0</b> to recognise your categories.
+      This is called <b style="color:var(--amber);">transfer learning</b> — instead of learning from zero, the model already
+      knows what edges, shapes and textures look like (it was trained on a million images), so it learns YOUR task very fast.
+    </p>
+    <p style="color:#CBD5E1; font-size:14px; margin:0;">
+      When training is done you <b style="color:#F1F5F9;">convert</b> the model into a tiny <code style="color:var(--amber);">.tflite</code> file.
+      That single small file is what your Android / iOS app loads to make predictions on the phone — fast and offline.
+    </p>
+  </div>
+
+  <!-- FILE STRUCTURE TREE -->
+  <div class="card">
+    <h2>📁 The full file structure</h2>
+    <p class="sub">Files marked <span class="tag-new">NEW</span> are what the <b>Intermediate</b> level adds on top of the beginner template.</p>
+    <div class="tree">
+<span class="dir">image_efficientnet_tflite_project/</span>
+│
+├── <span class="comment"># ── Project info & setup ──</span>
+├── README.md                  <span class="comment"># How to run the project</span>
+├── requirements.txt           <span class="comment"># Python packages to install</span>
+│
+├── <span class="dir">dataset/</span>                   <span class="comment"># YOUR 150,000 images live here</span>
+│   ├── <span class="dir">train/</span>                 <span class="comment"># ~70% of images — used to learn</span>
+│   │   ├── <span class="dir">class_a/</span>           <span class="comment"># one folder PER category</span>
+│   │   ├── <span class="dir">class_b/</span>
+│   │   └── <span class="dir">class_c/</span>
+│   ├── <span class="dir">val/</span>                   <span class="comment"># ~15% — checks progress while training</span>
+│   └── <span class="dir">test/</span>                  <span class="comment"># ~15% — final unseen exam</span>
+│
+├── <span class="dir">data/</span>                      <span class="new">📦 NEW</span><span class="comment"> # packed binary files (fast loading)</span>
+│   ├── train.tfrecord         <span class="new">📦 NEW</span>
+│   └── val.tfrecord           <span class="new">📦 NEW</span>
+│
+├── <span class="dir">src/</span>                       <span class="comment"># All your Python code</span>
+│   ├── config.py              <span class="comment"># All settings in ONE place</span>
+│   ├── data_loader.py         <span class="comment"># Loads & prepares images</span>
+│   ├── create_tfrecords.py    <span class="new">⚡ NEW</span><span class="comment"> # run ONCE: pack images → fast files</span>
+│   ├── augmentations.py       <span class="new">⚡ NEW</span><span class="comment"> # MixUp + CutMix + RandAugment</span>
+│   ├── model.py               <span class="comment"># Builds the EfficientNet model</span>
+│   ├── losses.py              <span class="new">⚡ NEW</span><span class="comment"> # Focal Loss (for imbalanced data)</span>
+│   ├── lr_schedule.py         <span class="new">⚡ NEW</span><span class="comment"> # Warmup + Cosine learning rate</span>
+│   ├── train.py               <span class="comment"># ▶ MAIN script you run to train</span>
+│   ├── evaluate.py            <span class="new">⚡ NEW</span><span class="comment"> # F1, precision, confusion matrix</span>
+│   └── convert_tflite.py      <span class="comment"># Turns model into model.tflite</span>
+│
+├── <span class="dir">serve/</span>                     <span class="new">⚡ NEW</span><span class="comment"> # optional REST API</span>
+│   └── serve.py               <span class="new">⚡ NEW</span><span class="comment"> # FastAPI: send image, get prediction</span>
+│
+├── <span class="dir">checkpoints/</span>               <span class="comment"># auto-saved progress (resume training)</span>
+├── <span class="dir">logs/</span>                      <span class="comment"># TensorBoard + WandB logs</span>
+│
+├── <span class="dir">saved_model/</span>               <span class="comment"># trained model (full size)</span>
+│
+└── <span class="dir">tflite_model/</span>              <span class="comment"># 📱 the mobile output folder</span>
+    ├── model.tflite           <span class="comment"># the small file your app loads</span>
+    └── labels.txt             <span class="comment"># category names, in order</span>
+    </div>
+  </div>
+
+  <!-- FILE BY FILE EXPLANATION -->
+  <div class="card">
+    <h2>🔎 What each file does</h2>
+    <p class="sub">Short, beginner-friendly explanation of every file.</p>
+
+    <div class="file-row"><div class="fname">config.py</div><div class="fdesc"><strong>The control panel.</strong> Every setting (image size, batch size, number of classes, learning rate, file paths) lives here. Change a number here instead of hunting through code.</div></div>
+    <div class="file-row"><div class="fname">data_loader.py</div><div class="fdesc"><strong>The kitchen.</strong> Reads images, resizes them to 224×224, scales pixels to 0–1, and serves them in batches the model can eat.</div></div>
+    <div class="file-row"><div class="fname">create_tfrecords.py ⚡</div><div class="fdesc"><strong>The "pack once" step.</strong> Reads all 150k JPEGs and packs them into a couple of big binary <code>.tfrecord</code> files. Loading these is <strong>3–5× faster</strong> than opening 150k separate files every epoch.</div></div>
+    <div class="file-row"><div class="fname">augmentations.py ⚡</div><div class="fdesc"><strong>The variety maker.</strong> MixUp blends two images, CutMix pastes a patch of one into another. This tricks the model into generalising better — usually +2–5% accuracy.</div></div>
+    <div class="file-row"><div class="fname">model.py</div><div class="fdesc"><strong>The brain builder.</strong> Loads pre-trained EfficientNetB0, freezes it, and adds your own small classifier on top. Also has a fine-tune function to unfreeze the top layers later.</div></div>
+    <div class="file-row"><div class="fname">losses.py ⚡</div><div class="fdesc"><strong>The fairness fixer.</strong> Focal Loss. If one category has way more images than another, this stops the model from "cheating" by always guessing the common class.</div></div>
+    <div class="file-row"><div class="fname">lr_schedule.py ⚡</div><div class="fdesc"><strong>The pacing coach.</strong> Starts the learning rate low (warmup), peaks, then smoothly lowers it (cosine decay). Reliably squeezes out 1–3% more accuracy.</div></div>
+    <div class="file-row"><div class="fname">train.py ▶</div><div class="fdesc"><strong>The button you press.</strong> Run <code>python src/train.py</code>. Loads data, builds the model, trains in two phases (frozen, then fine-tuned), saves checkpoints, logs everything.</div></div>
+    <div class="file-row"><div class="fname">evaluate.py ⚡</div><div class="fdesc"><strong>The honest report card.</strong> Goes beyond plain accuracy: per-class F1, precision, recall, and a confusion-matrix image so you see exactly which classes get mixed up.</div></div>
+    <div class="file-row"><div class="fname">convert_tflite.py</div><div class="fdesc"><strong>The shrinker.</strong> Turns the trained model into <code>model.tflite</code> — a small, quantized file your mobile app loads.</div></div>
+    <div class="file-row"><div class="fname">serve/serve.py ⚡</div><div class="fdesc"><strong>The web door (optional).</strong> A FastAPI server so any device can send an image over HTTP and get a prediction back. Handy for testing or web/back-end use.</div></div>
+  </div>
+
+  <!-- WORKFLOW -->
+  <div class="card">
+    <h2>🛠️ The order you run things</h2>
+    <p class="sub">Follow these steps top to bottom.</p>
+    <div class="step"><div class="num">1</div><div class="stxt"><b>Install packages</b> <span>— pip install -r requirements.txt</span></div></div>
+    <div class="step"><div class="num">2</div><div class="stxt"><b>Sort images</b> into dataset/train, /val, /test (one folder per class)</div></div>
+    <div class="step"><div class="num">3</div><div class="stxt"><b>Pack to TFRecords</b> <span>— python src/create_tfrecords.py (run once)</span></div></div>
+    <div class="step"><div class="num">4</div><div class="stxt"><b>Train</b> <span>— python src/train.py</span></div></div>
+    <div class="step"><div class="num">5</div><div class="stxt"><b>Evaluate</b> <span>— python src/evaluate.py (check F1 + confusion matrix)</span></div></div>
+    <div class="step"><div class="num">6</div><div class="stxt"><b>Convert</b> <span>— python src/convert_tflite.py → tflite_model/model.tflite</span></div></div>
+    <div class="step"><div class="num">7</div><div class="stxt"><b>Ship</b> the .tflite + labels.txt into your Android / iOS app 📱</div></div>
+  </div>
+
+  <!-- INTERMEDIATE FEATURES (from the jsx) -->
+  <h2 style="text-align:center; color:#F1F5F9; margin:34px 0 6px;">⚡ The Intermediate upgrades, in detail</h2>
+  <p style="text-align:center; color:#64748B; font-size:13px; margin:0 0 18px;">Click any item to expand the explanation and example code.</p>
+
+  <!-- Data pipeline -->
+  <div class="cat-head">📦 Data Pipeline</div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">TFRecord Pipeline (3–5× faster loading)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>For 150k+ images, reading raw JPEGs from disk becomes the bottleneck. TFRecords pack images into binary files that load 3–5× faster. Worth the effort for large datasets.</p></div>
+      <pre><code># create_tfrecords.py — run once, then training is faster forever
+import tensorflow as tf
+
+def image_to_tfrecord(image_path, label):
+    image = tf.io.read_file(image_path)
+    return tf.train.Example(features=tf.train.Features(feature={
+        "image": tf.train.Feature(bytes_list=tf.train.BytesList(value=[image.numpy()])),
+        "label": tf.train.Feature(int64_list=tf.train.Int64List(value=[label]))
+    }))
+
+# Loading TFRecords during training
+def parse_tfrecord(example_proto):
+    features = tf.io.parse_single_example(example_proto, {
+        "image": tf.io.FixedLenFeature([], tf.string),
+        "label": tf.io.FixedLenFeature([], tf.int64),
+    })
+    image = tf.image.decode_jpeg(features["image"], channels=3)
+    image = tf.image.resize(image, [224, 224]) / 255.0
+    label = tf.one_hot(features["label"], depth=NUM_CLASSES)
+    return image, label
+
+train_ds = (tf.data.TFRecordDataset("data/train.tfrecord")
+    .map(parse_tfrecord, num_parallel_calls=tf.data.AUTOTUNE)
+    .shuffle(5000).batch(32).prefetch(tf.data.AUTOTUNE))</code></pre>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Advanced Augmentation (MixUp + CutMix)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>Basic flips and rotations help, but MixUp and CutMix are proven to boost accuracy by 2–5% on most tasks. They force the model to learn from blended or partially hidden images.</p></div>
+      <pre><code># MixUp — blend two images and their labels
+def mixup(image1, label1, image2, label2, alpha=0.2):
+    lam = tf.random.uniform([], 0, alpha)        # mixing coefficient
+    mixed_image = lam * image1 + (1 - lam) * image2
+    mixed_label = lam * label1 + (1 - lam) * label2
+    return mixed_image, mixed_label
+
+# RandAugment — a strong stack of random transforms
+rand_aug = tf.keras.Sequential([
+    tf.keras.layers.RandomFlip("horizontal"),
+    tf.keras.layers.RandomRotation(0.2),
+    tf.keras.layers.RandomZoom(0.15),
+    tf.keras.layers.RandomContrast(0.2),
+    tf.keras.layers.RandomTranslation(0.1, 0.1),
+])</code></pre>
+    </div>
+  </div>
+
+  <!-- Model & training -->
+  <div class="cat-head">🧠 Model &amp; Training</div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Mixed Precision Training (float16)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>Modern GPUs (NVIDIA T4, A100, RTX series) have special hardware for float16 math. Enabling this makes training 2–3× faster and uses half the GPU memory — for free. Almost no accuracy loss.</p></div>
+      <pre><code># Add at the TOP of train.py, before building the model
+from tensorflow.keras import mixed_precision
+mixed_precision.set_global_policy("mixed_float16")
+
+model, base_model = build_model()   # build stays the same
+
+# NOTE: keep the final Dense layer output in float32 (in model.py):
+outputs = tf.keras.layers.Dense(NUM_CLASSES, activation="softmax",
+    dtype="float32")(x)   # ← add dtype="float32" here</code></pre>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Custom Training Loop (GradientTape)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>model.fit() is a black box. GradientTape gives you full control: gradient clipping, custom loss weighting, logging anything you want, or implementing research papers exactly.</p></div>
+      <pre><code>optimizer = tf.keras.optimizers.Adam(learning_rate)
+loss_fn   = tf.keras.losses.CategoricalCrossentropy()
+train_acc = tf.keras.metrics.CategoricalAccuracy()
+
+@tf.function   # compile to graph for speed
+def train_step(images, labels):
+    with tf.GradientTape() as tape:
+        predictions = model(images, training=True)
+        loss = loss_fn(labels, predictions)
+        loss += sum(model.losses)               # add regularization
+    gradients = tape.gradient(loss, model.trainable_variables)
+    gradients, _ = tf.clip_by_global_norm(gradients, clip_norm=1.0)
+    optimizer.apply_gradients(zip(gradients, model.trainable_variables))
+    train_acc.update_state(labels, predictions)
+    return loss
+
+for epoch in range(EPOCHS):
+    for step, (images, labels) in enumerate(train_ds):
+        loss = train_step(images, labels)
+        if step % 100 == 0:
+            print(f"Epoch {epoch} Step {step} Loss {loss:.4f}")</code></pre>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Cosine Decay + Warmup LR Schedule</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>A fixed learning rate is rarely optimal. Warmup prevents unstable early training. Cosine decay smoothly reduces the LR as training progresses, consistently giving 1–3% better final accuracy than fixed LR.</p></div>
+      <pre><code>import tensorflow as tf, numpy as np
+
+class WarmupCosineDecay(tf.keras.optimizers.schedules.LearningRateSchedule):
+    def __init__(self, max_lr, warmup_steps, total_steps):
+        self.max_lr = max_lr
+        self.warmup_steps = warmup_steps
+        self.total_steps = total_steps
+
+    def __call__(self, step):
+        warmup_lr = self.max_lr * (step / self.warmup_steps)
+        progress  = (step - self.warmup_steps) / (self.total_steps - self.warmup_steps)
+        cosine_lr = 0.5 * self.max_lr * (1 + tf.cos(np.pi * progress))
+        return tf.where(step &lt; self.warmup_steps, warmup_lr, cosine_lr)
+
+steps_per_epoch = len(train_ds)
+total_steps  = EPOCHS * steps_per_epoch
+warmup_steps = 5 * steps_per_epoch     # 5-epoch warmup
+schedule  = WarmupCosineDecay(0.001, warmup_steps, total_steps)
+optimizer = tf.keras.optimizers.Adam(learning_rate=schedule)</code></pre>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Focal Loss (handles class imbalance)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>If your dataset has 10,000 images of one class and only 500 of another, the model will cheat by always predicting the common one. Focal Loss automatically down-weights easy/common examples and focuses on hard/rare ones.</p></div>
+      <pre><code>class FocalLoss(tf.keras.losses.Loss):
+    def __init__(self, gamma=2.0, alpha=0.25):
+        super().__init__()
+        self.gamma = gamma     # focusing parameter (2.0 is standard)
+        self.alpha = alpha     # class weight balance
+
+    def call(self, y_true, y_pred):
+        ce_loss = tf.keras.losses.categorical_crossentropy(y_true, y_pred)
+        pt      = tf.exp(-ce_loss)                       # prob of correct class
+        focal_w = self.alpha * tf.pow(1 - pt, self.gamma)
+        return focal_w * ce_loss
+
+model.compile(optimizer=optimizer,
+              loss=FocalLoss(gamma=2.0, alpha=0.25),
+              metrics=["accuracy"])</code></pre>
+    </div>
+  </div>
+
+  <!-- Evaluation -->
+  <div class="cat-head">🧪 Evaluation &amp; Testing</div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Full Metrics: F1, Precision, Recall, Confusion Matrix</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>Accuracy is misleading on imbalanced data. If 90% of your images are one class, a model that always predicts it gets 90% accuracy but is useless. F1-score and the confusion matrix reveal the truth.</p></div>
+      <pre><code>from sklearn.metrics import (classification_report,
+    confusion_matrix, ConfusionMatrixDisplay)
+import matplotlib.pyplot as plt, numpy as np
+
+y_true, y_pred = [], []
+for images, labels in test_ds:
+    preds = model.predict(images, verbose=0)
+    y_true.extend(np.argmax(labels.numpy(), axis=1))
+    y_pred.extend(np.argmax(preds, axis=1))
+
+print(classification_report(y_true, y_pred, target_names=class_names))
+
+cm = confusion_matrix(y_true, y_pred)
+ConfusionMatrixDisplay(cm, display_labels=class_names).plot(cmap="Blues")
+plt.tight_layout(); plt.savefig("confusion_matrix.png", dpi=150)</code></pre>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">K-Fold Cross Validation</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>A single train/val split can be lucky or unlucky. K-Fold trains 5 models on 5 different splits and averages the results, giving a statistically reliable accuracy number you can trust.</p></div>
+      <pre><code>from sklearn.model_selection import StratifiedKFold
+import numpy as np
+
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+scores = []
+for fold, (train_idx, val_idx) in enumerate(skf.split(all_images, all_labels)):
+    print(f"=== Fold {fold+1}/5 ===")
+    train_ds = build_dataset_from_paths([all_images[i] for i in train_idx])
+    val_ds   = build_dataset_from_paths([all_images[i] for i in val_idx])
+    model, base_model = build_model()             # fresh model each fold
+    history = model.fit(train_ds, validation_data=val_ds,
+        epochs=EPOCHS, callbacks=callbacks, verbose=0)
+    scores.append(max(history.history["val_accuracy"]))
+
+print(f"Mean: {np.mean(scores)*100:.2f}% ± {np.std(scores)*100:.2f}%")</code></pre>
+    </div>
+  </div>
+
+  <!-- Tracking -->
+  <div class="cat-head">📊 Experiment Tracking</div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">Weights &amp; Biases (WandB)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>TensorBoard is local. WandB stores everything in the cloud, lets you compare many experiments side by side, share results, and search hyperparameters. The free tier is generous.</p></div>
+      <pre><code># pip install wandb
+import wandb
+wandb.init(project="efficientnet-150k",
+    name="b0-mixup-focal",
+    config={"model": "EfficientNetB0", "img_size": IMG_SIZE,
+            "batch_size": BATCH_SIZE, "epochs": EPOCHS,
+            "lr": LEARNING_RATE, "loss": "FocalLoss"})
+
+for epoch in range(EPOCHS):
+    # ... training step ...
+    wandb.log({"epoch": epoch, "train/loss": train_loss,
+               "val/accuracy": val_acc,
+               "lr": optimizer.learning_rate.numpy()})
+wandb.finish()</code></pre>
+    </div>
+  </div>
+
+  <!-- Deployment -->
+  <div class="cat-head">🚀 Deployment</div>
+
+  <div class="feature">
+    <div class="feature-head"><span class="lvl">⚡ Intermediate</span><span class="title">FastAPI Model Serving (optional)</span><span class="chev">▸</span></div>
+    <div class="feature-body">
+      <div class="why"><div class="lbl">💡 WHY YOU NEED THIS</div><p>Mobile isn't the only target. Web apps and back-end services also need predictions. FastAPI gives you a REST endpoint any client can call with a simple HTTP request.</p></div>
+      <pre><code># serve/serve.py — pip install fastapi uvicorn pillow
+from fastapi import FastAPI, UploadFile, File
+import tensorflow as tf, numpy as np
+from PIL import Image
+import io
+
+app = FastAPI(title="Image Classifier")
+model = tf.keras.models.load_model("saved_model")
+class_names = open("tflite_model/labels.txt").read().splitlines()
+
+@app.post("/predict")
+async def predict(file: UploadFile = File(...)):
+    img = Image.open(io.BytesIO(await file.read())).resize((224, 224))
+    arr = np.expand_dims(np.array(img, np.float32) / 255.0, axis=0)
+    preds = model.predict(arr)[0]
+    idx = int(np.argmax(preds))
+    return {"prediction": class_names[idx], "confidence": float(preds[idx])}
+
+# Run:  uvicorn serve.serve:app --host 0.0.0.0 --port 8000
+# Test: curl -X POST -F "file=@test.jpg" http://localhost:8000/predict</code></pre>
+    </div>
+  </div>
+
+  <!-- LEARNING ORDER -->
+  <div class="card" style="margin-top:26px;">
+    <h2>✅ Recommended order to add these</h2>
+    <p class="sub">Easiest wins first.</p>
+    <div class="step"><div class="num">1st</div><div class="stxt"><b>Mixed Precision Training</b> <span>— almost no code, instant 2–3× GPU speedup</span></div></div>
+    <div class="step"><div class="num">2nd</div><div class="stxt"><b>WandB Tracking</b> <span>— see what's working before tuning further</span></div></div>
+    <div class="step"><div class="num">3rd</div><div class="stxt"><b>Focal Loss + Confusion Matrix</b> <span>— reveal class imbalance problems</span></div></div>
+    <div class="step"><div class="num">4th</div><div class="stxt"><b>Cosine Decay LR</b> <span>— easy accuracy boost</span></div></div>
+    <div class="step"><div class="num">5th</div><div class="stxt"><b>TFRecord Pipeline</b> <span>— do this once disk I/O is the bottleneck (you have 150k images, so worth it!)</span></div></div>
+    <div class="step"><div class="num">6th</div><div class="stxt"><b>Custom GradientTape Loop</b> <span>— when you need fine-grained control</span></div></div>
+  </div>
+
+  <div class="note">
+    <b>📱 Mobile reminder:</b> Your app only needs two files from <code>tflite_model/</code> — <b>model.tflite</b> (the brain) and <b>labels.txt</b> (the category names, in the exact order the model outputs them). On Android use the TensorFlow Lite <code>Interpreter</code> / <code>ImageClassifier</code>; on iOS use the TFLite Swift API or Core ML conversion.
+  </div>
+
+  <footer>⚡ Intermediate level · EfficientNetB0 → TFLite · built for a 150k-image dataset</footer>
+
+</div>
+
+<script>
+  // Simple accordion toggle for all feature cards
+  document.querySelectorAll('.feature-head').forEach(function (head) {
+    head.addEventListener('click', function () {
+      var feature = head.parentElement;
+      var open = feature.classList.toggle('open');
+      head.querySelector('.chev').textContent = open ? '▾' : '▸';
+    });
+  });
+</script>
+</body>
+</html>
